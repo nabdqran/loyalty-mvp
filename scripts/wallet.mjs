@@ -1,6 +1,10 @@
 // يبني/يحدّث LoyaltyClass لكل محل و LoyaltyObject لكل كارت في Google Wallet،
 // ويكتب ملف حفظ (save link) لكل كارت في public/wallet/<cardId>.json
 // المفتاح بييجي من متغيرات البيئة (GitHub Actions secret) — مش في الكود.
+//
+// إشعار الزون: بنحط merchantLocations (إحداثيات المحل) على الكلاس، وجوجل هي اللي
+// بتبعت إشعار «فيه باس قريب» على شاشة القفل لما الزبون يعدي قريب من المكان.
+// نص الإشعار نفسه بيحدده جوجل، مش إحنا.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -66,6 +70,14 @@ async function listDocs(coll) {
 
 const safe = (s) => String(s).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
 
+// إحداثيات المحل لإشعار الزون (Google Nearby Passes). حد أقصى ١٠ أماكن للكلاس.
+function merchantLocations(shop) {
+  const lat = Number(shop.lat);
+  const lng = Number(shop.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
+  return [{ latitude: lat, longitude: lng }];
+}
+
 async function main() {
   const token = await accessToken();
   const H = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
@@ -76,6 +88,9 @@ async function main() {
 
   for (const shop of shops) {
     const classId = `${ISSUER}.${safe(shop.id)}`;
+    const locs = merchantLocations(shop);
+    const modules = [{ id: 'reward', header: 'المكافأة', body: shop.rewardText || '' }];
+    if (shop.lockText) modules.push({ id: 'nearby', header: 'عديت من هنا؟', body: shop.lockText });
     const cls = {
       id: classId,
       issuerName: 'نبض NABD',
@@ -86,7 +101,8 @@ async function main() {
       rewardsTierLabel: 'المكافأة',
       rewardsTier: shop.rewardText || '',
       loyaltyPoints: { label: 'ستامبات' },
-      textModulesData: [{ id: 'reward', header: 'المكافأة', body: shop.rewardText || '' }],
+      textModulesData: modules,
+      ...(locs ? { merchantLocations: locs } : {}),
     };
     const one = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}`;
     const existing = await fetch(one, { headers: H });
@@ -96,7 +112,12 @@ async function main() {
     } else {
       r = await fetch(one, { method: 'PUT', headers: H, body: JSON.stringify(cls) });
     }
-    if (!r.ok) console.error('class failed', classId, r.status, (await r.text()).slice(0, 200));
+    if (!r.ok) {
+      console.error('class failed', classId, r.status, (await r.text()).slice(0, 200));
+    } else {
+      const saved = await r.json().catch(() => null);
+      console.log('class ok', classId, 'merchantLocations=', JSON.stringify((saved && saved.merchantLocations) || null));
+    }
   }
 
   for (const card of cards) {
