@@ -1,0 +1,40 @@
+name: Google Wallet sync
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: wallet-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Sync passes
+        run: node scripts/wallet.mjs
+        env:
+          WALLET_SA_KEY: ${{ secrets.WALLET_SA_KEY }}
+          WALLET_ISSUER_ID: ${{ secrets.WALLET_ISSUER_ID }}
+          FIREBASE_API_KEY: AIzaSyDS0F4t3iNyxm1PfQgOuRx6J-msLkRVLuY
+      - name: Commit wallet links
+        run: |
+          git config user.name "wallet-bot"
+          git config user.email "wallet-bot@users.noreply.github.com"
+          git add public/wallet
+          git diff --staged --quiet || git commit -m "wallet: sync save links"
+          git push
+      - name: Trigger Pages deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --repo ${{ github.repository }}
