@@ -5,6 +5,8 @@ import { createCardForShop, getShop } from '@/lib/client-api';
 import { BASE } from '@/lib/base';
 import type { Shop } from '@/lib/types';
 
+const CARD_MESSAGE = 'معدي من برا كدا ليه ادخل خدلك تمرينه يعم';
+
 export default function Join() {
   const [shopId, setShopId] = useState('');
   const [shop, setShop] = useState<Shop | null>(null);
@@ -60,7 +62,7 @@ export default function Join() {
         {shop.logo?.startsWith('http') ? <img src={shop.logo} alt="" className="h-full w-full rounded-3xl object-cover" /> : shop.logo || '🏪'}
       </div>
       <h1 className="mt-4 text-2xl font-extrabold">{shop.name}</h1>
-      <p className="mt-1 text-sm text-muted">اجمع {shop.stampsRequired} ستامبات وخد {shop.rewardText}</p>
+      <p dir="rtl" className="mt-2 text-lg font-bold leading-relaxed">{CARD_MESSAGE}</p>
       <button className="btn-primary mt-6 w-full" onClick={join} disabled={busy}>
         {busy ? 'بنعمل كارتك…' : 'اعمل كارت الولاء بتاعي'}
       </button>
