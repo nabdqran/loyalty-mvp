@@ -14,6 +14,9 @@ const ISSUER = process.env.WALLET_ISSUER_ID || '';
 const PROJECT = process.env.FIREBASE_PROJECT_ID || 'body-gym-loyalty';
 const API_KEY = process.env.FIREBASE_API_KEY || '';
 const ORIGIN = process.env.SITE_ORIGIN || 'https://nabdqran.github.io';
+const CARD_MESSAGE = 'معدي من برا كدا ليه ادخل خدلك تمرينه يعم';
+const BODY_GYM_SHOP_ID = 'sh_eea1d3c373bc8a44';
+const BODY_GYM_LOCATION = { latitude: 31.0128044, longitude: 29.8043203 };
 
 if (!SA.client_email || !SA.private_key || !ISSUER) {
   console.error('missing credentials');
@@ -72,6 +75,7 @@ const safe = (s) => String(s).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
 
 // إحداثيات المحل لإشعار الزون (Google Nearby Passes). حد أقصى ١٠ أماكن للكلاس.
 function merchantLocations(shop) {
+  if (shop.id === BODY_GYM_SHOP_ID) return [BODY_GYM_LOCATION];
   const lat = Number(shop.lat);
   const lng = Number(shop.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
@@ -89,8 +93,6 @@ async function main() {
   for (const shop of shops) {
     const classId = `${ISSUER}.${safe(shop.id)}`;
     const locs = merchantLocations(shop);
-    const modules = [{ id: 'reward', header: 'المكافأة', body: shop.rewardText || '' }];
-    if (shop.lockText) modules.push({ id: 'nearby', header: 'عديت من هنا؟', body: shop.lockText });
     const cls = {
       id: classId,
       issuerName: 'نبض NABD',
@@ -98,10 +100,7 @@ async function main() {
       reviewStatus: 'UNDER_REVIEW',
       programLogo: { sourceUri: { uri: `${ORIGIN}/loyalty-mvp/icon.png` } },
       hexBackgroundColor: shop.color || '#1F1F1F',
-      rewardsTierLabel: 'المكافأة',
-      rewardsTier: shop.rewardText || '',
-      loyaltyPoints: { label: 'ستامبات' },
-      textModulesData: modules,
+      textModulesData: [{ id: 'invitation', body: CARD_MESSAGE }],
       ...(locs ? { merchantLocations: locs } : {}),
     };
     const one = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}`;
@@ -125,8 +124,6 @@ async function main() {
     if (!shop) continue;
     const classId = `${ISSUER}.${safe(shop.id)}`;
     const objectId = `${ISSUER}.${safe(card.id)}`;
-    const stamps = Number(card.stamps || 0);
-    const required = Number(shop.stampsRequired || 8);
     const obj = {
       id: objectId,
       classId,
@@ -135,8 +132,7 @@ async function main() {
       accountId: card.code,
       hexBackgroundColor: shop.color || '#1F1F1F',
       barcode: { type: 'QR_CODE', value: card.code, alternateText: card.code },
-      loyaltyPoints: { balance: { string: String(stamps) }, label: 'ستامبات' },
-      textModulesData: [{ id: 'progress', header: 'التقدم', body: `${stamps}/${required}` }],
+      textModulesData: [{ id: 'invitation', body: CARD_MESSAGE }],
     };
     const base = 'https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject';
     const one = `${base}/${encodeURIComponent(objectId)}`;
@@ -161,7 +157,7 @@ async function main() {
     });
     fs.writeFileSync(
       path.join(outDir, `${card.id}.json`),
-      JSON.stringify({ saveUrl: `https://pay.google.com/gp/v/save/${saveJwt}`, stamps, required, updatedAt: new Date().toISOString() })
+      JSON.stringify({ saveUrl: `https://pay.google.com/gp/v/save/${saveJwt}`, updatedAt: new Date().toISOString() })
     );
   }
   console.log('wallet sync done', shops.length, 'shops', cards.length, 'cards');
