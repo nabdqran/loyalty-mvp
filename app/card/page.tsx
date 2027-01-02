@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { getCard, getShop } from '@/lib/client-api';
 import { BASE } from '@/lib/base';
 import type { Card, Shop } from '@/lib/types';
+
+const CARD_MESSAGE = 'معدي من برا كدا ليه ادخل خدلك تمرينه يعم';
 
 export default function CardPage() {
   const [cardId, setCardId] = useState('');
@@ -13,8 +15,6 @@ export default function CardPage() {
   const [error, setError] = useState('');
   const [qr, setQr] = useState('');
   const [walletUrl, setWalletUrl] = useState('');
-  const [flash, setFlash] = useState(false);
-  const lastStamps = useRef<number | null>(null);
 
   useEffect(() => {
     setCardId(new URLSearchParams(window.location.search).get('id') || '');
@@ -31,11 +31,6 @@ export default function CardPage() {
       const s = await getShop(c.shopId);
       setCard(c);
       setShop(s);
-      if (lastStamps.current !== null && lastStamps.current !== c.stamps) {
-        setFlash(true);
-        setTimeout(() => setFlash(false), 1200);
-      }
-      lastStamps.current = c.stamps;
     } catch {
       /* retry next tick */
     }
@@ -43,28 +38,17 @@ export default function CardPage() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 5000);
-    const onVis = () => document.visibilityState === 'visible' && load();
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', onVis);
-    };
   }, [load]);
 
   useEffect(() => {
     if (!card) return;
-    let alive = true;
     fetch(`${BASE}/wallet/${card.id}.json`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        if (alive && j?.saveUrl) setWalletUrl(j.saveUrl);
+        if (j?.saveUrl) setWalletUrl(j.saveUrl);
       })
       .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [card?.id, card?.stamps]);
+  }, [card?.id]);
 
   useEffect(() => {
     if (!card) return;
@@ -92,12 +76,9 @@ export default function CardPage() {
     );
   }
 
-  const required = shop.stampsRequired;
-  const ready = card.stamps >= required;
-
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center px-4 py-6">
-      <div className={`w-full max-w-[380px] overflow-hidden rounded-[32px] bg-white shadow-lg transition-transform duration-300 ${flash ? 'scale-[1.015]' : 'scale-100'}`}>
+      <div className="w-full max-w-[380px] overflow-hidden rounded-[32px] bg-white shadow-lg">
         <div className="px-5 pb-5 pt-5 text-white" style={{ backgroundColor: shop.color }}>
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-2xl">
@@ -107,36 +88,12 @@ export default function CardPage() {
               <p className="text-[11px] font-semibold opacity-80">كارت الولاء</p>
               <p className="truncate text-lg font-extrabold leading-tight">{shop.name}</p>
             </div>
-            <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-bold">{card.stamps}/{required}</span>
           </div>
-          <p className="mt-4 text-xs opacity-85">اجمع {required} ستامبات وخد</p>
-          <p className="text-xl font-extrabold leading-snug">{shop.rewardText}</p>
+          <p dir="rtl" className="mt-5 text-center text-xl font-extrabold leading-relaxed">{CARD_MESSAGE}</p>
         </div>
 
         <div className="px-5 py-5">
-          <div className="grid grid-cols-3 gap-2.5">
-            {Array.from({ length: required }).map((_, i) => {
-              const filled = i < card.stamps;
-              return (
-                <div
-                  key={i}
-                  className="flex h-[60px] items-center justify-center rounded-2xl text-lg font-extrabold transition"
-                  style={filled ? { backgroundColor: shop.color, color: '#fff' } : { border: '2px dashed #E7DCC8', color: '#B7AE9C' }}
-                >
-                  {filled ? '✓' : i + 1}
-                </div>
-              );
-            })}
-          </div>
-
-          {ready && (
-            <div className="mt-4 rounded-2xl bg-mint/10 px-4 py-3 text-center">
-              <p className="text-sm font-extrabold text-mint">مكافأتك جاهزة 🎉</p>
-              <p className="text-xs text-muted">ورّي الشاشة للموظف عشان يستخدمها.</p>
-            </div>
-          )}
-
-          <div className="mt-5 rounded-2xl border border-sand p-4 text-center">
+          <div className="rounded-2xl border border-sand p-4 text-center">
             <p className="text-[11px] text-muted">كود الكارت (الموظف بيقرأه)</p>
             {qr && <img src={qr} alt="QR" className="mx-auto mt-2 w-[180px]" />}
             <p className="mt-2 font-mono text-lg font-extrabold tracking-[0.2em]">{card.code}</p>
@@ -153,7 +110,6 @@ export default function CardPage() {
           {!walletUrl && (
             <p className="mt-2 text-center text-[11px] text-muted">بيتجهّز للتحميل… هيظهر خلال دقايق</p>
           )}
-          <p className="mt-3 text-center text-[11px] text-muted">بيتحدث لوحده كل ٥ ثواني</p>
         </div>
       </div>
     </main>
